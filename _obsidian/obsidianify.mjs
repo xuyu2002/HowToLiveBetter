@@ -15,6 +15,9 @@ const OUT = path.join(ROOT, '_obsidian');
 const COMMIT = '5611283';
 const REPO = 'https://github.com/eternity4719/HowToLiveBetter';
 const LICENSE = 'CC BY 4.0（正文）；MIT（代码，见 LICENSE-CODE）';
+// 生成物的换行符跟随运行平台：Windows 本地是 CRLF，GitHub Actions 的 Linux runner 是 LF。
+// 不能硬编码 CRLF——那样在 Linux 上生成的 frontmatter 首行会是「---\r」，校验脚本按整行匹配会失败。
+const EOL = process.platform === 'win32' ? '\r\n' : '\n';
 
 if (!fs.existsSync(OUT)) fs.mkdirSync(OUT);
 
@@ -179,7 +182,7 @@ function frontmatter({ title, kind, section, url }) {
   ];
   if (section) lines.push(`section: ${section}`);
   lines.push('tags:', `  - 高性价比人生指南/${kind}`, '---', '');
-  return lines.join('\r\n');
+  return lines.join(EOL);
 }
 
 // ---------- 处理单个文件 ----------
@@ -291,7 +294,7 @@ moc.push('```');
 moc.push('');
 moc.push('如果改过笔记想保留，用 `git merge origin/main` 代替 `reset --hard`，冲突处手工处理。');
 moc.push('');
-fs.writeFileSync(path.join(ROOT, 'HowToLiveBetter.md'), moc.join('\r\n') + '\r\n', 'utf8');
+fs.writeFileSync(path.join(ROOT, 'HowToLiveBetter.md'), moc.join(EOL) + EOL, 'utf8');
 
 // ---------- 未处理清单 ----------
 const byFile = new Map();
@@ -318,6 +321,6 @@ for (const [f, list] of byFile) {
   rep.push('');
 }
 if (!byFile.size) rep.push('（没有未处理的引用）');
-fs.writeFileSync(path.join(OUT, '未处理引用.md'), rep.join('\r\n') + '\r\n', 'utf8');
+fs.writeFileSync(path.join(OUT, '未处理引用.md'), rep.join(EOL) + EOL, 'utf8');
 
 console.log(JSON.stringify({ fmAdded, ...stats, unresolved: unresolved.length }, null, 2));

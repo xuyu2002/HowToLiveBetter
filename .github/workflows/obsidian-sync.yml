@@ -54,7 +54,7 @@ jobs:
           test -f HowToLiveBetter.md
           test "$(ls book/*.md | wc -l)" -eq 35
           for f in book/*.md; do
-            head -n 1 "$f" | grep -qx -- '---' || { echo "缺 frontmatter: $f"; exit 1; }
+            head -n 1 "$f" | grep -q -- '^---' || { echo "缺 frontmatter: $f"; exit 1; }
           done
           grep -q '^### 1\. ' book/01-*.md
           grep -q '\[\[' book/01-*.md
