@@ -52,10 +52,17 @@ const unresolved = [];
 const inLink = (line, idx) => line.lastIndexOf('[[', idx) > line.lastIndexOf(']]', idx);
 // 已经写成 markdown 链接 [文字](地址) 的保持原样：再套一层内链会把链接结构打坏
 const inMarkdownLink = (line, idx) => {
-  const open = line.slice(0, idx).lastIndexOf('[');
+  // 只跳过「引用正好落在 [文字](地址) 的方括号里」的情况。
+  // 早先只判断前面出现过 '['，把写在链接后面的引用也一起跳过了：13 节那条备注先给了
+  // 一个 docs 链接，后面「防跌倒本身见第 1 节第 13 条」就整段没转，干净上游上会少 4 处内链。
+  const open = line.lastIndexOf('[', idx);
   if (open < 0) return false;
   if (open > 0 && line[open - 1] === '[') return false;
-  return /^\[[^\[\]]*\]\(/.test(line.slice(open, open + 400));
+  const close = line.indexOf(']', open);
+  if (close < 0 || close >= idx) {
+    return close > 0 && line[close + 1] === '(';
+  }
+  return false;
 };
 
 function linkifyNumbers(spec, target, selfFile) {
