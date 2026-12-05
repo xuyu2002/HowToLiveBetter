@@ -1,0 +1,75 @@
+name: obsidian-sync
+
+# 每天从上游重建一次 Obsidian 知识库形态，推送到 obsidian 分支。
+# 本地只需要 git fetch + git reset --hard origin/obsidian，或者手机端 obsidian-git 拉这个分支。
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # UTC 03:00 = 北京时间 11:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: obsidian-sync
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出 fork 的 main（拿改造脚本）
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: 暂存改造脚本
+        run: |
+          mkdir -p /tmp/hltb
+          cp _obsidian/obsidianify.mjs /tmp/hltb/obsidianify.mjs
+
+      - name: 取上游 main
+        run: |
+          git fetch --depth 1 https://github.com/eternity4719/HowToLiveBetter.git main
+
+      - name: 以上游为准重建 obsidian 分支
+        run: |
+          UPSTREAM_SHA=$(git rev-parse FETCH_HEAD)
+          echo "UPSTREAM_SHA=$UPSTREAM_SHA" >> "$GITHUB_ENV"
+          echo "上游提交：$UPSTREAM_SHA"
+          git checkout -B obsidian FETCH_HEAD
+
+      - name: 运行改造脚本
+        run: |
+          mkdir -p _obsidian
+          cp /tmp/hltb/obsidianify.mjs _obsidian/obsidianify.mjs
+          node _obsidian/obsidianify.mjs
+
+      - name: 校验产物
+        run: |
+          set -e
+          test -f HowToLiveBetter.md
+          test "$(ls book/*.md | wc -l)" -eq 35
+          for f in book/*.md; do
+            head -n 1 "$f" | grep -qx -- '---' || { echo "缺 frontmatter: $f"; exit 1; }
+          done
+          grep -q '^### 1\. ' book/01-*.md
+          grep -q '\[\[' book/01-*.md
+          test -f _obsidian/未处理引用.md
+          echo "校验通过"
+
+      - name: 提交并推送
+        run: |
+          set -e
+          git config user.name "obsidian-sync"
+          git config user.email "obsidian-sync@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "上游没有变化，跳过推送"
+            exit 0
+          fi
+          git commit -m "obsidian: 由上游 ${UPSTREAM_SHA:0:7} 自动重建"
+          git push -f origin HEAD:obsidian
